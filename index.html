@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Golf Trip HQ</title>
 <style>
-:root{--g:#1f5f3a;--g2:#2e7d4f;--bg:#f3f6f2;--card:#fff;--tx:#1d2420;--mut:#5f6b64;--bd:#dbe2dc;--r:#b83227;--yes:#cdeccf;--maybe:#fbecb5;--no:#f6cdc8}
-@media (prefers-color-scheme:dark){:root{--bg:#111513;--card:#1a201d;--tx:#e6ece8;--mut:#9aa69f;--bd:#2d3631;--yes:#1f4d2b;--maybe:#5a4a12;--no:#5a2620}}
+:root{--g:#1f5f3a;--g2:#2e7d4f;--bg:#f3f6f2;--card:#fff;--tx:#1d2420;--mut:#5f6b64;--bd:#dbe2dc;--r:#b83227;--yes:#cdeccf;--maybe:#fbecb5;--no:#f6cdc8;--gold:#b8860b}
+@media (prefers-color-scheme:dark){:root{--bg:#111513;--card:#1a201d;--tx:#e6ece8;--mut:#9aa69f;--bd:#2d3631;--yes:#1f4d2b;--maybe:#5a4a12;--no:#5a2620;--gold:#e0b84a}}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx)}
 header{background:var(--g);color:#fff;padding:16px 20px}
@@ -25,6 +25,9 @@ main{max-width:1150px;margin:0 auto;padding:16px}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
 .stat{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
 .stat b{display:block;font-size:1.6rem}.stat span{color:var(--mut);font-size:.85rem}
+.hio{display:flex;align-items:center;gap:16px;flex-wrap:wrap;border:2px solid var(--gold);background:linear-gradient(135deg,rgba(184,134,11,.10),transparent)}
+.hio .amt{font-size:2.2rem;font-weight:700;color:var(--gold)}.hio .lbl{font-weight:600}
+.hio .ed{display:flex;gap:6px;align-items:center;margin-left:auto}.hio .ed input{width:140px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:middle}
@@ -37,6 +40,10 @@ label input,label select,label textarea{margin-top:3px;color:var(--tx)}
 .btn{background:var(--g2);color:#fff;border:0;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;white-space:nowrap}
 .btn.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
 .btn.del{background:transparent;color:var(--r);padding:4px 8px}
+.btn.paid{background:#d6f0dc;color:#1d5b2f;border:1px solid #9fd3ad;padding:3px 10px;font-size:.85rem}
+.btn.unpaid{background:#fde2df;color:#8a2219;border:1px solid #f0a9a1;padding:3px 10px;font-size:.85rem}
+@media (prefers-color-scheme:dark){.btn.paid{background:#1f4d2b;color:#cdeccf;border-color:#2e7d4f}.btn.unpaid{background:#5a2620;color:#f6cdc8;border-color:#8a2219}}
+.btn.paid:disabled,.btn.unpaid:disabled{cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:10px}
 .row>*{flex:1 1 140px}.row>.btn{flex:0 0 auto}
 .cell{width:100%;border:1px solid var(--bd);border-radius:6px;padding:6px 4px;cursor:pointer;font:inherit;background:var(--card);color:var(--tx);min-width:62px}
@@ -45,6 +52,8 @@ label input,label select,label textarea{margin-top:3px;color:var(--tx)}
 .pos{color:#2e8b57;font-weight:600}.neg{color:var(--r);font-weight:600}
 .muted{color:var(--mut);font-size:.88rem}
 .chip{display:inline-block;padding:1px 8px;border-radius:10px;color:#fff;font-size:.78rem;font-weight:600;white-space:nowrap}
+.champ{display:inline-block;padding:1px 8px;border-radius:10px;background:rgba(184,134,11,.15);color:var(--gold);border:1px solid var(--gold);font-size:.78rem;font-weight:700;margin:2px 4px 2px 0;white-space:nowrap}
+.troph{color:var(--gold);font-size:.85rem;white-space:nowrap}
 .win{font-weight:700}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:20}
 .modal .card{max-width:760px;width:100%}
@@ -76,7 +85,7 @@ const TRIP_ID = "main";                            // change per year for separa
 /* ================================ */
 const FBV = "10.12.2";
 (function(){
-const KEY='golfTripHQ_v2';
+const KEY='golfTripHQ_v3';
 const PAL=['#2e7d4f','#1f6fb2','#c0392b','#d68910','#7d3c98','#117a65','#a04000','#34495e'];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -86,10 +95,12 @@ const fmtDate=d=>{if(!d)return '';const x=new Date(d+'T12:00:00');return isNaN(x
 const fmtTime=t=>{if(!t)return '';const[h,m]=t.split(':').map(Number);if(!isFinite(h))return t;return ((h%12)||12)+':'+String(m||0).padStart(2,'0')+(h<12?' AM':' PM')};
 const stable=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 const sp=v=>v==null?'–':(v>0?'+':'')+(Math.round(v*10)/10);
+const sha=async s=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('golftrip:'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const champYears=g=>[...new Set(String(g.champYears||'').split(/[\s,;]+/).map(x=>x.trim()).filter(x=>/^\d{4}$/.test(x)))].sort();
 
 function sample(){
   const teams=[{id:uid(),name:'Team Eagles'},{id:uid(),name:'Team Birdies'},{id:uid(),name:'Team Pars'},{id:uid(),name:'Team Bogeys'}];
-  const golfers=[];for(let i=1;i<=16;i++)golfers.push({id:uid(),name:i===1?'Jon Pedersen':'Golfer '+i,phone:'',email:i===1?ADMIN_EMAIL:'',handicap:6+((i*7)%18),notes:'',teamId:teams[(i-1)%4].id});
+  const golfers=[];for(let i=1;i<=16;i++)golfers.push({id:uid(),name:i===1?'Jon Pedersen':'Golfer '+i,email:i===1?ADMIN_EMAIL:'',handicap:6+((i*7)%18),notes:'',teamId:teams[(i-1)%4].id,champYears:i===1?'2022':(i===5?'2019, 2024':'')});
   const dates=[{id:uid(),label:'Jun 10–13, 2027'},{id:uid(),label:'Jun 17–20, 2027'},{id:uid(),label:'Jul 8–11, 2027'}];
   const avail={};const opts=['yes','yes','maybe','no'];
   golfers.forEach((g,i)=>{avail[g.id]={};dates.forEach((d,j)=>{avail[g.id][d.id]=opts[(i+j*3)%4]})});
@@ -106,40 +117,50 @@ function sample(){
     {id:uid(),date:'2027-06-19',time:'08:30',title:'Round 3 / final round',location:'Course C',notes:'Trophy round'},
     {id:uid(),date:'2027-06-20',time:'10:00',title:'Checkout & head home',location:'Lodging',notes:''}];
   const payments=golfers.slice(0,10).map((g,i)=>({id:uid(),golferId:g.id,amount:i<7?400:200,date:'2027-01-15',note:'Deposit'}));
-  const winnings=[{id:uid(),golferId:golfers[3].id,amount:40,roundId:rounds[0].id,desc:'Skins (2)'},{id:uid(),golferId:golfers[7].id,amount:20,roundId:rounds[0].id,desc:'Closest to pin #7'},{id:uid(),golferId:golfers[0].id,amount:60,roundId:rounds[1].id,desc:'Low net'}];
-  return {trip:{name:'Annual Golf Trip 2027',destination:'Sample Resort (edit me)',start:'2027-06-17',end:'2027-06-20',lodging:'',address:'',dues:400,notes:'Sample data — edit everything, or use "Start fresh" on the Data tab.'},
+  const winnings=[{id:uid(),golferId:golfers[3].id,amount:40,roundId:rounds[0].id,desc:'Skins (2)',paid:true},{id:uid(),golferId:golfers[7].id,amount:20,roundId:rounds[0].id,desc:'Closest to pin #7',paid:false},{id:uid(),golferId:golfers[0].id,amount:60,roundId:rounds[1].id,desc:'Low net',paid:false}];
+  return {trip:{name:'Annual Golf Trip 2027',destination:'Sample Resort (edit me)',start:'2027-06-17',end:'2027-06-20',lodging:'',address:'',dues:400,hioPot:320,notes:'Sample data — edit everything, or use "Start fresh" on the Data tab.'},
     golfers,teams,teamGames,dates,avail,rounds,scores,schedule,payments,winnings};
 }
-function blank(){return {trip:{name:'Our Golf Trip',destination:'',start:'',end:'',lodging:'',address:'',dues:0,notes:''},golfers:[],teams:[],teamGames:[],dates:[],avail:{},rounds:[],scores:{},schedule:[],payments:[],winnings:[]}}
+function blank(){return {trip:{name:'Our Golf Trip',destination:'',start:'',end:'',lodging:'',address:'',dues:0,hioPot:0,notes:''},golfers:[],teams:[],teamGames:[],dates:[],avail:{},rounds:[],scores:{},schedule:[],payments:[],winnings:[]}}
 function normalize(d){const b=blank();if(!d||typeof d!=='object')return null;
   const o={trip:Object.assign(b.trip,d.trip||{})};['golfers','teams','teamGames','dates','rounds','schedule','payments','winnings'].forEach(k=>o[k]=Array.isArray(d[k])?d[k]:[]);
   o.avail=d.avail&&typeof d.avail==='object'?d.avail:{};o.scores=d.scores&&typeof d.scores==='object'?d.scores:{};
+  o.golfers.forEach(g=>{delete g.phone;if(g.champYears==null)g.champYears=''});
+  o.winnings.forEach(w=>{w.paid=!!w.paid});
   o.teamGames.forEach(g=>{if(!g.scores||typeof g.scores!=='object')g.scores={};if(g.win!=='high')g.win='low';if(!(num(g.value)>0))g.value=1});
   return o}
 
 /* ---------- state & sync ---------- */
-let S=null,AV={},user=null,fb=null,tmr=null,updated=null,missing=false,loadErr='',status='',lastRemote=null;
+let S=null,AV={},user=null,fb=null,tmr=null,updated=null,missing=false,loadErr='',status='';
+let rawEmails={},lastPub=null,lastPriv=null,OH={},myHash='',privOwners={},privLoaded=false,privUnsub=null;
 let tab='dash',openG=null,siOpen=false,siVal='',siMsg='',siOk=false;
-const mode=/^https?:/.test(location.protocol)&&!/^(localhost|127\.)/.test(location.hostname)||window.__forceCloud?'cloud':'demo';
+const mode=(/^https?:/.test(location.protocol)&&!/^(localhost|127\.)/.test(location.hostname))||window.__forceCloud?'cloud':'demo';
 const myEmail=()=>user&&user.email?user.email.trim().toLowerCase():'';
-const canEdit=()=>mode==='demo'||myEmail()===ADMIN_EMAIL.toLowerCase()&&!!(user&&user.emailVerified!==false);
+const canEdit=()=>mode==='demo'||(myEmail()===ADMIN_EMAIL.toLowerCase()&&!!(user&&user.emailVerified!==false));
 const ownersMap=()=>{const o={};(S?S.golfers:[]).forEach(g=>{if(g.email&&String(g.email).trim())o[g.id]=String(g.email).trim().toLowerCase()});return o};
-const myIds=()=>{const e=myEmail();return e&&S?S.golfers.filter(g=>g.email&&String(g.email).trim().toLowerCase()===e).map(g=>g.id):[]};
+const myIds=()=>{if(!S||!user)return [];
+  if(mode==='demo'||canEdit()){const e=myEmail();return S.golfers.filter(g=>g.email&&String(g.email).trim().toLowerCase()===e).map(g=>g.id)}
+  return myHash?S.golfers.filter(g=>OH[g.id]===myHash).map(g=>g.id):[]};
 const getAv=(gid,did)=>{if(mode==='cloud'&&AV[gid]&&AV[gid][did]!==undefined)return AV[gid][did]||'';return (S.avail[gid]||{})[did]||''};
 const tStr=d=>d?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
 function paintStatus(){const el=document.getElementById('status');if(el)el.textContent=status||(updated?'Updated '+tStr(updated):'')}
 const setStatus=t=>{status=t;paintStatus()};
+function mergeEmails(n){if(!n)return;n.golfers.forEach(g=>{if(canEdit()){g.email=privOwners[g.id]!==undefined?privOwners[g.id]:(rawEmails[g.id]||'')}else g.email=''})}
 function save(){
   if(!S)return;
   if(mode==='demo'){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
-  if(!canEdit()||!fb)return;
+  if(!canEdit()||!fb||!privLoaded)return;
   clearTimeout(tmr);
   tmr=setTimeout(async()=>{
-    const data=JSON.parse(JSON.stringify(S)),owners=ownersMap(),sg=stable(data)+'|'+stable(owners);
-    if(sg===lastRemote){tmr=null;return}           // nothing actually changed -> no write
-    setStatus('Saving…');
-    try{await fb.setDoc(fb.ref,{data,owners,updated:fb.serverTimestamp(),by:user.email});lastRemote=sg;updated=new Date();setStatus('')}
-    catch(e){setStatus('⚠ Save failed ('+(e.code||e.message)+')')}
+    if(!canEdit()||!privLoaded||!user){tmr=null;return}   // signed out before the save fired
+    try{
+      const data=JSON.parse(JSON.stringify(S));data.golfers.forEach(g=>{delete g.email;delete g.phone});
+      const owners=ownersMap(),hashes={};for(const [gid,em] of Object.entries(owners))hashes[gid]=await sha(em);
+      const pubSig=stable(data)+'|'+stable(hashes),privSig=stable(owners);
+      if(privSig!==lastPriv){setStatus('Saving…');await fb.setDoc(fb.privRef,{owners});lastPriv=privSig}
+      if(pubSig!==lastPub){setStatus('Saving…');await fb.setDoc(fb.ref,{data,ownerHashes:hashes,updated:fb.serverTimestamp(),by:user.email});lastPub=pubSig;OH=hashes;updated=new Date()}
+      setStatus('');
+    }catch(e){setStatus('⚠ Save failed ('+(e.code||e.message)+')')}
     tmr=null;
   },600);
 }
@@ -150,24 +171,41 @@ async function initCloud(){
     const base='https://www.gstatic.com/firebasejs/'+FBV+'/';
     const [a,f,au]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-firestore.js'),import(base+'firebase-auth.js')]);
     const app=a.initializeApp(FIREBASE_CONFIG),db=f.getFirestore(app),auth=au.getAuth(app);
-    fb={ref:f.doc(db,'trips',TRIP_ID),avRef:id=>f.doc(db,'trips',TRIP_ID,'avail',id),setDoc:f.setDoc,deleteDoc:f.deleteDoc,serverTimestamp:f.serverTimestamp,auth,au};
-    // finish email-link sign-in if this page was opened from the emailed link
+    fb={ref:f.doc(db,'trips',TRIP_ID),privRef:f.doc(db,'trips',TRIP_ID,'private','admin'),avRef:id=>f.doc(db,'trips',TRIP_ID,'avail',id),setDoc:f.setDoc,deleteDoc:f.deleteDoc,serverTimestamp:f.serverTimestamp,auth,au};
     if(au.isSignInWithEmailLink(auth,location.href)){
       let em=localStorage.getItem('gtSignInEmail');
       if(!em)em=prompt('Confirm the email address you used to request the sign-in link:');
       if(em){try{await au.signInWithEmailLink(auth,em.trim(),location.href);localStorage.removeItem('gtSignInEmail')}catch(e){alert('That sign-in link didn\'t work ('+(e.code||e.message)+'). It may be expired or already used — request a new one.')}}
       history.replaceState(null,'',location.origin+location.pathname);
     }
-    au.onAuthStateChanged(auth,u=>{user=u;if(u)siOpen=false;save();render()});
+    au.onAuthStateChanged(auth,async u=>{
+      user=u;if(u)siOpen=false;
+      myHash=u&&u.email?await sha(myEmail()):'';
+      if(canEdit()){
+        if(!privUnsub)privUnsub=f.onSnapshot(fb.privRef,s=>{
+          if(tmr)return;
+          privOwners=s.exists()?(s.data().owners||{}):{};lastPriv=s.exists()?stable(privOwners):null;privLoaded=true;
+          if(S){const before=stable(S);mergeEmails(S);if(stable(S)!==before)render()}
+          save(); // migrates/refreshes owner list only if needed
+          render();
+        },err=>{setStatus('⚠ Could not load private settings ('+(err.code||err.message)+') — check Firestore rules')});
+      }else{
+        if(privUnsub){privUnsub();privUnsub=null}
+        privLoaded=false;privOwners={};lastPriv=null;if(S)mergeEmails(S);
+      }
+      render();
+    });
     f.onSnapshot(fb.ref,snap=>{
       if(tmr)return;
       if(snap.exists()){
-        const d=snap.data(),n=normalize(d.data);
-        lastRemote=stable(d.data||{})+'|'+stable(d.owners||{});
+        const d=snap.data(),n=normalize(JSON.parse(JSON.stringify(d.data||{})));
+        lastPub=stable(d.data||{})+'|'+stable(d.ownerHashes||{});OH=d.ownerHashes||{};
+        // emails from older versions (stored publicly) are carried over once into the private doc
+        rawEmails=Object.assign({},d.owners||{});((d.data||{}).golfers||[]).forEach(g=>{if(g&&g.email)rawEmails[g.id]=String(g.email).trim().toLowerCase()});
         updated=d.updated&&d.updated.toDate?d.updated.toDate():updated;
         missing=false;loadErr='';
-        if(n){const changed=!S||stable(n)!==stable(S);S=n;if(changed)render();else paintStatus()}
-        save(); // only writes if owners list needs refreshing
+        if(n){mergeEmails(n);const changed=!S||stable(n)!==stable(S);S=n;if(changed)render();else paintStatus()}
+        save();
       }else{missing=true;render()}
     },err=>{loadErr=err.code||err.message;render()});
     f.onSnapshot(f.collection(db,'trips',TRIP_ID,'avail'),qs=>{const o={};qs.forEach(d=>{const v=d.data();o[d.id]=v&&typeof v.d==='object'?v.d:{}});const ch=stable(o)!==stable(AV);AV=o;if(ch)render()},()=>{});
@@ -180,14 +218,15 @@ const gName=id=>(S.golfers.find(g=>g.id===id)||{}).name||'(removed)';
 const rName=id=>{const r=S.rounds.find(x=>x.id===id);return r?(r.course||'Round')+(r.date?' · '+fmtDate(r.date):''):''};
 const tIdx=id=>S.teams.findIndex(t=>t.id===id);
 const chip=id=>{const i=tIdx(id);return i<0?'':`<span class="chip" style="background:${PAL[i%PAL.length]}">${esc(S.teams[i].name)}</span>`};
+const troph=g=>{const y=champYears(g);return y.length?` <span class="troph" title="Champion: ${y.join(', ')}">🏆${y.length>1?'×'+y.length:''}</span>`:''};
 const teamOpts=sel=>`<option value="">— No team —</option>`+S.teams.map(t=>`<option value="${t.id}" ${t.id===sel?'selected':''}>${esc(t.name)}</option>`).join('');
 function stats(g){
   let total=0,par=0,n=0,best=null;
   S.rounds.forEach(r=>{const s=S.scores[r.id]&&S.scores[r.id][g.id];if(s!=null&&s!==''){total+=num(s);par+=num(r.par);n++;best=best==null?num(s):Math.min(best,num(s))}});
   const paid=S.payments.filter(p=>p.golferId===g.id).reduce((a,p)=>a+num(p.amount),0);
-  const won=S.winnings.filter(w=>w.golferId===g.id).reduce((a,w)=>a+num(w.amount),0);
+  const ws=S.winnings.filter(w=>w.golferId===g.id),won=ws.reduce((a,w)=>a+num(w.amount),0),owed=ws.filter(w=>!w.paid).reduce((a,w)=>a+num(w.amount),0);
   const hcp=num(g.handicap),due=num(S.trip.dues);
-  return {n,total,avg:n?total/n:null,toPar:n?total-par:null,netToPar:n?total-hcp*n-par:null,best,paid,won,bal:due-paid};
+  return {n,total,avg:n?total/n:null,toPar:n?total-par:null,netToPar:n?total-hcp*n-par:null,best,paid,won,owed,bal:due-paid};
 }
 function board(){return S.golfers.map(g=>({g,s:stats(g)})).filter(x=>x.s.n>0).sort((a,b)=>a.s.netToPar/a.s.n-b.s.netToPar/b.s.n)}
 function gameWinners(gm){const e=S.teams.filter(t=>gm.scores[t.id]!==undefined&&gm.scores[t.id]!=='');if(e.length<2)return [];
@@ -202,7 +241,6 @@ function teamStandings(){
 function dateTally(){return S.dates.map(d=>{let y=0,m=0,no=0;S.golfers.forEach(g=>{const v=getAv(g.id,d.id);if(v==='yes')y++;else if(v==='maybe')m++;else if(v==='no')no++});return {d,y,m,no}})}
 function bestDate(){const t=dateTally();if(!t.length)return null;return t.slice().sort((a,b)=>b.y-a.y||b.m-a.m)[0]}
 const r1=v=>Math.round(v*100)/100;
-
 function inp(c,id,k,v,type,extra){return `<input type="${type||'text'}" data-c="${c}" data-id="${id||''}" data-k="${k}" value="${esc(v)}" aria-label="${k}" ${extra||''}>`}
 
 /* ---------- views ---------- */
@@ -229,7 +267,7 @@ function vDash(){
   <div class="grid">
    <div class="card"><h2>📍 Trip</h2><b>${esc(t.destination)||'Destination TBD'}</b><div class="muted">${t.start?fmtDate(t.start)+' – '+fmtDate(t.end):'Dates TBD'}</div>
     ${t.lodging?`<p>🏨 ${esc(t.lodging)}<br><span class="muted">${esc(t.address)}</span></p>`:''}${t.notes?`<p class="muted">${esc(t.notes)}</p>`:''}</div>
-   <div class="card"><h2>🏆 Individual (net vs par)</h2>${lb.length?`<table>${lb.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.g.name)}</td><td class="n">${sp(x.s.netToPar)}</td></tr>`).join('')}</table>`:'<p class="muted">No scores yet.</p>'}</div>
+   <div class="card"><h2>🏆 Individual (net vs par)</h2>${lb.length?`<table>${lb.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.g.name)}${troph(x.g)}</td><td class="n">${sp(x.s.netToPar)}</td></tr>`).join('')}</table>`:'<p class="muted">No scores yet.</p>'}</div>
    <div class="card"><h2>💰 Top winnings</h2>${wl.length?`<table>${wl.map(x=>`<tr><td>${esc(x.g.name)}</td><td class="n">${money(x.w)}</td></tr>`).join('')}</table>`:'<p class="muted">No winnings yet.</p>'}</div>
    <div class="card"><h2>🗓️ Up next</h2>${up.length?`<table>${up.map(s=>`<tr><td class="muted">${fmtDate(s.date)} ${fmtTime(s.time)}</td><td>${esc(s.title)}</td></tr>`).join('')}</table>`:'<p class="muted">No schedule yet.</p>'}</div>
   </div>`;
@@ -247,7 +285,7 @@ function vAvail(){
   const t=dateTally(),bd=bestDate(),mine=myIds();
   let ban='';
   if(mode==='cloud'&&!canEdit()){
-    if(!user)ban=`<div class="card banner"><b>Golfers:</b> sign in with the email on your profile to mark your own dates. <button type="button" class="btn" data-act="openSI">Sign in</button></div>`;
+    if(!user)ban=`<div class="card banner"><b>Golfers:</b> sign in with the email the organizer has on file for you to mark your own dates. <button type="button" class="btn" data-act="openSI">Sign in</button></div>`;
     else if(!mine.length)ban=`<div class="card banner">Signed in as <b>${esc(user.email)}</b>, but that email isn't on the roster. Ask the organizer to add it to your golfer profile.</div>`;
     else ban=`<div class="card banner">✅ Click the boxes in <b>your highlighted row</b> to set Yes / Maybe / No. Changes save instantly.</div>`;
   }
@@ -259,11 +297,14 @@ function vAvail(){
    <tr><th>Totals</th>${t.map(x=>`<th class="${bd&&bd.d.id===x.d.id?'best':''}">✅ ${x.y} · 🤔 ${x.m} · ❌ ${x.no}</th>`).join('')}</tr></table></div>`:'<p class="muted">Add golfers and date options first.</p>'}</div>`;
 }
 function vGolfers(){
-  return `<div class="card"><h2>Golfers (${S.golfers.length})</h2><div class="scroll"><table><tr><th>Name</th><th>Team</th><th>Phone</th><th>Email (sign-in)</th><th class="n">Hcp</th><th class="n">Dues bal.</th><th class="n">Winnings</th><th></th><th></th></tr>
-  ${S.golfers.map(g=>{const s=stats(g);return `<tr><td>${inp('golfers',g.id,'name',g.name)}</td><td style="min-width:130px">${canEdit()?`<select data-c="golfers" data-id="${g.id}" data-k="teamId" aria-label="Team">${teamOpts(g.teamId)}</select>`:(chip(g.teamId)||'—')}</td><td>${inp('golfers',g.id,'phone',g.phone,'tel')}</td><td>${inp('golfers',g.id,'email',g.email,'email')}</td><td style="width:80px">${inp('golfers',g.id,'handicap',g.handicap,'number','step="0.1" min="-10" max="54"')}</td>
+  const ed=canEdit();
+  return `<div class="card"><h2>Golfers (${S.golfers.length})</h2><div class="scroll"><table><tr><th>Name</th><th>Team</th>${ed?'<th>Email (sign-in)</th>':''}<th class="n">Hcp</th><th>Champion</th><th class="n">Dues bal.</th><th class="n">Winnings</th><th></th><th></th></tr>
+  ${S.golfers.map(g=>{const s=stats(g),cy=champYears(g);return `<tr><td style="min-width:140px">${inp('golfers',g.id,'name',g.name)}</td><td style="min-width:130px">${ed?`<select data-c="golfers" data-id="${g.id}" data-k="teamId" aria-label="Team">${teamOpts(g.teamId)}</select>`:(chip(g.teamId)||'—')}</td>
+   ${ed?`<td style="min-width:180px">${inp('golfers',g.id,'email',g.email,'email')}</td>`:''}<td style="width:80px">${inp('golfers',g.id,'handicap',g.handicap,'number','step="0.1" min="-10" max="54"')}</td>
+   <td>${cy.length?cy.map(y=>`<span class="champ">🏆 ${y}</span>`).join(''):'<span class="muted">—</span>'}</td>
    <td class="n ${s.bal>0?'neg':'pos'}">${money(s.bal)}</td><td class="n">${money(s.won)}</td><td><button type="button" class="btn sec" data-act="profile" data-id="${g.id}">Profile</button></td><td><button type="button" class="btn del edit-only" data-act="del" data-c="golfers" data-id="${g.id}" aria-label="Delete">✕</button></td></tr>`}).join('')}
   </table></div><div class="row edit-only"><input id="newGolfer" placeholder="New golfer name"><button type="button" class="btn" data-act="addGolfer">+ Add golfer</button></div>
-  <p class="muted edit-only">Tip: a golfer's email must match the email they sign in with (Google or emailed link) so they can mark their own availability.</p><div class="msg" id="gmsg" aria-live="polite"></div></div>`;
+  <p class="muted edit-only">Emails are only visible to you. A golfer's email must match the one they sign in with (Google or emailed link) so they can mark their own availability.</p><div class="msg" id="gmsg" aria-live="polite"></div></div>`;
 }
 function vScores(){
   const lb=board(),ed=canEdit();
@@ -288,20 +329,27 @@ function vScores(){
    ${S.golfers.map(g=>{const s=stats(g);return `<tr><td>${esc(g.name)} ${chip(g.teamId)}</td>${S.rounds.map(r=>`<td style="width:80px"><input type="number" min="18" max="200" data-c="score" data-r="${r.id}" data-g="${g.id}" value="${esc((S.scores[r.id]||{})[g.id]??'')}" aria-label="${esc(g.name)} ${esc(r.course)}"></td>`).join('')}<td class="n">${s.n?s.total:'–'}</td><td class="n">${s.avg!=null?s.avg.toFixed(1):'–'}</td></tr>`}).join('')}
    </table></div>`:'<p class="muted">Add golfers and rounds first.</p>'}</div>
   <div class="card"><h2>🏆 Individual leaderboard</h2>${lb.length?`<div class="scroll"><table><tr><th>#</th><th>Golfer</th><th>Team</th><th class="n">Rounds</th><th class="n">Gross</th><th class="n">Gross vs par</th><th class="n">Hcp</th><th class="n">Net vs par</th><th class="n">Best</th></tr>
-   ${lb.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.g.name)}</td><td>${chip(x.g.teamId)}</td><td class="n">${x.s.n}</td><td class="n">${x.s.total}</td><td class="n">${sp(x.s.toPar)}</td><td class="n">${esc(x.g.handicap)}</td><td class="n"><b>${sp(x.s.netToPar)}</b></td><td class="n">${x.s.best}</td></tr>`).join('')}</table></div>
-   <p class="muted">Ranked by net vs par per round played (gross − handicap per round).</p>`:'<p class="muted">No scores yet.</p>'}</div>
+   ${lb.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.g.name)}${troph(x.g)}</td><td>${chip(x.g.teamId)}</td><td class="n">${x.s.n}</td><td class="n">${x.s.total}</td><td class="n">${sp(x.s.toPar)}</td><td class="n">${esc(x.g.handicap)}</td><td class="n"><b>${sp(x.s.netToPar)}</b></td><td class="n">${x.s.best}</td></tr>`).join('')}</table></div>
+   <p class="muted">Ranked by net vs par per round played (gross − handicap per round). 🏆 = previous champion.</p>`:'<p class="muted">No scores yet.</p>'}</div>
   ${teamsCard}${gamesCard}`;
 }
 function vMoney(){
+  const ed=canEdit();
   const gOpts=S.golfers.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');
-  const due=num(S.trip.dues),coll=S.payments.reduce((a,p)=>a+num(p.amount),0),pot=S.winnings.reduce((a,w)=>a+num(w.amount),0);
-  return `<div class="grid" style="margin-bottom:16px"><div class="stat"><b>${money(due)}</b><span>Dues per golfer</span></div><div class="stat"><b>${money(coll)}</b><span>Collected</span></div><div class="stat"><b>${money(due*S.golfers.length-coll)}</b><span>Outstanding</span></div><div class="stat"><b>${money(pot)}</b><span>Winnings paid out</span></div></div>
+  const due=num(S.trip.dues),coll=S.payments.reduce((a,p)=>a+num(p.amount),0);
+  const pot=S.winnings.reduce((a,w)=>a+num(w.amount),0),unpaid=S.winnings.filter(w=>!w.paid).reduce((a,w)=>a+num(w.amount),0);
+  return `<div class="card hio"><div><div class="lbl">⛳ Hole-in-one pot</div><div class="amt">${money(S.trip.hioPot)}</div></div>
+    ${ed?`<div class="ed"><label>Adjust pot ($)<input type="number" min="0" step="1" data-c="trip" data-k="hioPot" value="${esc(S.trip.hioPot)}"></label></div>`:''}</div>
+  <div class="grid" style="margin-bottom:16px"><div class="stat"><b>${money(due)}</b><span>Dues per golfer</span></div><div class="stat"><b>${money(coll)}</b><span>Dues collected</span></div><div class="stat"><b>${money(due*S.golfers.length-coll)}</b><span>Dues outstanding</span></div><div class="stat"><b>${money(pot)}</b><span>Winnings awarded${unpaid>0?` · <span class="neg">${money(unpaid)} unpaid</span>`:''}</span></div></div>
   <div class="card"><h2>Dues by golfer</h2><div class="scroll"><table><tr><th>Golfer</th><th class="n">Owed</th><th class="n">Paid</th><th class="n">Balance</th><th>Status</th></tr>
    ${S.golfers.map(g=>{const s=stats(g);return `<tr><td>${esc(g.name)}</td><td class="n">${money(due)}</td><td class="n">${money(s.paid)}</td><td class="n ${s.bal>0?'neg':'pos'}">${money(s.bal)}</td><td>${s.bal<=0?'✅ Paid':(s.paid>0?'🟡 Partial':'🔴 Unpaid')}</td></tr>`}).join('')}</table></div></div>
-  <div class="card edit-only"><h2>Record a payment</h2><div class="row"><label>Golfer<select id="payG">${gOpts}</select></label><label>Amount<input id="payA" type="number" min="0" step="0.01"></label><label>Date<input id="payD" type="date"></label><label>Note<input id="payN" placeholder="Deposit, Venmo, etc."></label><button type="button" class="btn" data-act="addPay">Add</button></div><div class="msg" id="pmsg" aria-live="polite"></div>
+  <div class="card edit-only"><h2>Record a dues payment</h2><div class="row"><label>Golfer<select id="payG">${gOpts}</select></label><label>Amount<input id="payA" type="number" min="0" step="0.01"></label><label>Date<input id="payD" type="date"></label><label>Note<input id="payN" placeholder="Deposit, Venmo, etc."></label><button type="button" class="btn" data-act="addPay">Add</button></div><div class="msg" id="pmsg" aria-live="polite"></div>
    ${S.payments.length?`<div class="scroll" style="margin-top:10px"><table><tr><th>Date</th><th>Golfer</th><th class="n">Amount</th><th>Note</th><th></th></tr>${S.payments.slice().reverse().map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${esc(gName(p.golferId))}</td><td class="n">${money(p.amount)}</td><td>${esc(p.note)}</td><td><button type="button" class="btn del edit-only" data-act="del" data-c="payments" data-id="${p.id}">✕</button></td></tr>`).join('')}</table></div>`:''}</div>
   <div class="card"><h2>Winnings</h2><div class="row edit-only"><label>Golfer<select id="winG">${gOpts}</select></label><label>Amount<input id="winA" type="number" min="0" step="0.01"></label><label>Round<select id="winR"><option value="">—</option>${S.rounds.map(r=>`<option value="${r.id}">${esc(rName(r.id))}</option>`).join('')}</select></label><label>For<input id="winN" placeholder="Skins, CTP #7, low net…"></label><button type="button" class="btn" data-act="addWin">Add</button></div><div class="msg edit-only" id="wmsg" aria-live="polite"></div>
-   ${S.winnings.length?`<div class="scroll" style="margin-top:10px"><table><tr><th>Golfer</th><th>Round</th><th>For</th><th class="n">Amount</th><th></th></tr>${S.winnings.slice().reverse().map(w=>`<tr><td>${esc(gName(w.golferId))}</td><td>${esc(rName(w.roundId))}</td><td>${esc(w.desc)}</td><td class="n">${money(w.amount)}</td><td><button type="button" class="btn del edit-only" data-act="del" data-c="winnings" data-id="${w.id}">✕</button></td></tr>`).join('')}</table></div>`:'<p class="muted">No winnings yet.</p>'}</div>`;
+   ${S.winnings.length?`<div class="scroll" style="margin-top:10px"><table><tr><th>Golfer</th><th>Round</th><th>For</th><th class="n">Amount</th><th>Paid out?</th><th></th></tr>${S.winnings.slice().reverse().map(w=>`<tr><td>${esc(gName(w.golferId))}</td><td>${esc(rName(w.roundId))}</td><td>${esc(w.desc)}</td><td class="n">${money(w.amount)}</td>
+     <td><button type="button" class="btn ${w.paid?'paid':'unpaid'}" data-act="togglePaid" data-id="${w.id}" ${ed?'title="Click to change"':'disabled'} aria-pressed="${w.paid}">${w.paid?'✅ Paid':'⏳ Unpaid'}</button></td>
+     <td><button type="button" class="btn del edit-only" data-act="del" data-c="winnings" data-id="${w.id}">✕</button></td></tr>`).join('')}</table></div>
+     ${ed?'<p class="muted">Click Paid / Unpaid to toggle.</p>':''}`:'<p class="muted">No winnings yet.</p>'}</div>`;
 }
 function vData(){
   return `<div class="card"><h2>Share & back up</h2><p>${mode==='cloud'?'Every change you make publishes live — everyone with the link sees it within seconds. Export a backup file now and then.':'<b>Demo mode:</b> opened as a local file, so changes save only in this browser. Open the published link to go live.'}</p>
@@ -309,21 +357,26 @@ function vData(){
   <div class="card"><h2>Reset</h2><div class="row"><button type="button" class="btn sec" data-act="fresh">Start fresh (blank trip)</button><button type="button" class="btn sec" data-act="sampleData">Reload sample data</button></div></div>`;
 }
 function vProfile(){
-  const g=S.golfers.find(x=>x.id===openG);if(!g)return '';const s=stats(g),ed=canEdit();
+  const g=S.golfers.find(x=>x.id===openG);if(!g)return '';const s=stats(g),ed=canEdit(),cy=champYears(g);
   return `<div class="modal" data-act="closeBg"><div class="card" id="prof" role="dialog" aria-label="Golfer profile">
    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">⛳ ${esc(g.name)} ${chip(g.teamId)}</h2><button type="button" class="btn sec" data-act="close">Close</button></div>
-   <div class="grid" style="margin:12px 0"><label>Name${inp('golfers',g.id,'name',g.name)}</label><label>Team${ed?`<select data-c="golfers" data-id="${g.id}" data-k="teamId">${teamOpts(g.teamId)}</select>`:`<div style="padding:8px 0">${chip(g.teamId)||'—'}</div>`}</label><label>Phone${inp('golfers',g.id,'phone',g.phone,'tel')}</label><label>Email (sign-in)${inp('golfers',g.id,'email',g.email,'email')}</label><label>Handicap${inp('golfers',g.id,'handicap',g.handicap,'number','step="0.1"')}</label></div>
-   <label>Notes (shirt size, dietary, room preference…)<textarea data-c="golfers" data-id="${g.id}" data-k="notes">${esc(g.notes)}</textarea></label>
-   <div class="grid" style="margin:12px 0"><div class="stat"><b>${s.avg!=null?s.avg.toFixed(1):'–'}</b><span>Scoring avg (${s.n} rds)</span></div><div class="stat"><b>${s.best??'–'}</b><span>Best round</span></div><div class="stat"><b class="${s.bal>0?'neg':'pos'}">${money(s.bal)}</b><span>Dues balance</span></div><div class="stat"><b>${money(s.won)}</b><span>Winnings</span></div></div>
+   ${cy.length?`<div style="margin-top:8px">${cy.map(y=>`<span class="champ">🏆 ${y} Champion</span>`).join('')}</div>`:''}
+   <div class="grid" style="margin:12px 0"><label>Name${inp('golfers',g.id,'name',g.name)}</label>
+    <label>Team${ed?`<select data-c="golfers" data-id="${g.id}" data-k="teamId">${teamOpts(g.teamId)}</select>`:`<div style="padding:8px 0">${chip(g.teamId)||'—'}</div>`}</label>
+    ${ed?`<label>Email (sign-in · only you see this)${inp('golfers',g.id,'email',g.email,'email')}</label>`:''}
+    <label>Handicap${inp('golfers',g.id,'handicap',g.handicap,'number','step="0.1"')}</label></div>
+   ${ed?`<label>Previous champion years (separate with commas)${inp('golfers',g.id,'champYears',g.champYears,'text','placeholder="e.g. 2019, 2023" inputmode="numeric"')}</label>`:''}
+   <label style="margin-top:10px">Notes (shirt size, dietary, room preference…)<textarea data-c="golfers" data-id="${g.id}" data-k="notes">${esc(g.notes)}</textarea></label>
+   <div class="grid" style="margin:12px 0"><div class="stat"><b>${s.avg!=null?s.avg.toFixed(1):'–'}</b><span>Scoring avg (${s.n} rds)</span></div><div class="stat"><b>${s.best??'–'}</b><span>Best round</span></div><div class="stat"><b class="${s.bal>0?'neg':'pos'}">${money(s.bal)}</b><span>Dues balance</span></div><div class="stat"><b>${money(s.won)}</b><span>Winnings${s.owed>0?` · ${money(s.owed)} unpaid`:''}</span></div><div class="stat"><b>${cy.length}</b><span>Championships${cy.length?' · '+cy.join(', '):''}</span></div></div>
    <h3>Scores</h3><table>${S.rounds.map(r=>{const v=(S.scores[r.id]||{})[g.id];return `<tr><td>${esc(rName(r.id))}</td><td class="n">${v??'–'}</td><td class="n muted">${v!=null?sp(num(v)-num(r.par)):''}</td></tr>`}).join('')||'<tr><td class="muted">No rounds</td></tr>'}</table>
-   <h3>Payments</h3><table>${S.payments.filter(p=>p.golferId===g.id).map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${esc(p.note)}</td><td class="n">${money(p.amount)}</td></tr>`).join('')||'<tr><td class="muted">None</td></tr>'}</table>
-   <h3>Winnings</h3><table>${S.winnings.filter(w=>w.golferId===g.id).map(w=>`<tr><td>${esc(w.desc)}</td><td class="muted">${esc(rName(w.roundId))}</td><td class="n">${money(w.amount)}</td></tr>`).join('')||'<tr><td class="muted">None</td></tr>'}</table>
+   <h3>Dues payments</h3><table>${S.payments.filter(p=>p.golferId===g.id).map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${esc(p.note)}</td><td class="n">${money(p.amount)}</td></tr>`).join('')||'<tr><td class="muted">None</td></tr>'}</table>
+   <h3>Winnings</h3><table>${S.winnings.filter(w=>w.golferId===g.id).map(w=>`<tr><td>${esc(w.desc)}</td><td class="muted">${esc(rName(w.roundId))}</td><td class="n">${money(w.amount)}</td><td>${w.paid?'✅ Paid':'⏳ Unpaid'}</td></tr>`).join('')||'<tr><td class="muted">None</td></tr>'}</table>
   </div></div>`;
 }
 function vSignIn(){
   return `<div class="modal si" data-act="closeSIBg"><div class="card" role="dialog" aria-label="Sign in">
    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Sign in</h2><button type="button" class="btn sec" data-act="closeSI">Close</button></div>
-   <p class="muted">Use the same email that's on your golfer profile.</p>
+   <p class="muted">Use the same email the organizer has on file for you.</p>
    <button type="button" class="btn" style="width:100%" data-act="google">Continue with Google</button>
    <div class="or">or use any email</div>
    <label>Email address<input id="siEmail" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(siVal)}"></label>
@@ -382,6 +435,7 @@ const A={
     catch(e){siMsg='Could not send link ('+(e.code||e.message)+').';siOk=false}
     render()},
   signOut:()=>{status='';if(fb)fb.au.signOut(fb.auth)},
+  togglePaid:id=>{const w=S.winnings.find(x=>x.id===id);if(!w)return;w.paid=!w.paid;save();render()},
   del:(id,b)=>{const c=b.dataset.c;const it=S[c].find(x=>x.id===id);
     if(c==='golfers'&&!confirm('Remove '+(it?it.name:'golfer')+' and their data?'))return;
     if(c==='teams'&&!confirm('Delete '+(it?it.name:'team')+'? Golfers on it become unassigned.'))return;
@@ -395,16 +449,16 @@ const A={
   addTeam:()=>{const e=root.querySelector('#newTeam'),v=e.value.trim()||('Team '+(S.teams.length+1));S.teams.push({id:uid(),name:v});e.value='';save();render()},
   addGame:()=>{S.teamGames.push({id:uid(),name:'New team game',roundId:'',win:'low',value:1,scores:{}});save();render()},
   addDate:()=>{const e=root.querySelector('#newDate'),v=e.value.trim();if(!v)return;S.dates.push({id:uid(),label:v});e.value='';save();render()},
-  addGolfer:()=>{const e=root.querySelector('#newGolfer'),v=e.value.trim();if(!v)return msg('gmsg','Enter a name.');S.golfers.push({id:uid(),name:v,phone:'',email:'',handicap:0,notes:'',teamId:''});e.value='';save();render()},
+  addGolfer:()=>{const e=root.querySelector('#newGolfer'),v=e.value.trim();if(!v)return msg('gmsg','Enter a name.');S.golfers.push({id:uid(),name:v,email:'',handicap:0,notes:'',teamId:'',champYears:''});e.value='';save();render()},
   cycle:(id,b)=>{const g=b.dataset.g,d=b.dataset.d,o=['','yes','maybe','no'];const nx=o[(o.indexOf(getAv(g,d))+1)%4];
     if(mode==='demo'){S.avail[g]=S.avail[g]||{};S.avail[g][d]=nx;save();render();return}
     if(!fb||!user)return;const prev=AV[g]?Object.assign({},AV[g]):undefined;
     const cur=Object.assign({},S.avail[g]||{},AV[g]||{});cur[d]=nx;AV[g]=cur;render();
-    fb.setDoc(fb.avRef(g),{d:cur,by:user.email,updated:fb.serverTimestamp()}).catch(e=>{if(prev)AV[g]=prev;else delete AV[g];render();alert('Could not save ('+(e.code||e.message)+'). Make sure your profile email matches the account you signed in with.')})},
+    fb.setDoc(fb.avRef(g),{d:cur,by:user.email,updated:fb.serverTimestamp()}).catch(e=>{if(prev)AV[g]=prev;else delete AV[g];render();alert('Could not save ('+(e.code||e.message)+'). Make sure you signed in with the email the organizer has on file for you.')})},
   addPay:()=>{const g=root.querySelector('#payG').value,a=parseFloat(root.querySelector('#payA').value);if(!g)return msg('pmsg','Add golfers first.');if(!(a>0)||a>1e6)return msg('pmsg','Enter an amount greater than 0.');
     S.payments.push({id:uid(),golferId:g,amount:Math.round(a*100)/100,date:root.querySelector('#payD').value||new Date().toISOString().slice(0,10),note:root.querySelector('#payN').value.trim()});['#payA','#payN','#payD'].forEach(s=>root.querySelector(s).value='');save();render()},
   addWin:()=>{const g=root.querySelector('#winG').value,a=parseFloat(root.querySelector('#winA').value);if(!g)return msg('wmsg','Add golfers first.');if(!(a>0)||a>1e6)return msg('wmsg','Enter an amount greater than 0.');
-    S.winnings.push({id:uid(),golferId:g,amount:Math.round(a*100)/100,roundId:root.querySelector('#winR').value,desc:root.querySelector('#winN').value.trim()});['#winA','#winN'].forEach(s=>root.querySelector(s).value='');save();render()},
+    S.winnings.push({id:uid(),golferId:g,amount:Math.round(a*100)/100,roundId:root.querySelector('#winR').value,desc:root.querySelector('#winN').value.trim(),paid:false});['#winA','#winN'].forEach(s=>root.querySelector(s).value='');save();render()},
   export:()=>{const b=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const u=URL.createObjectURL(b);const l=document.createElement('a');l.href=u;l.download=(S.trip.name||'golf-trip').replace(/[^\w-]+/g,'_')+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)},
   print:()=>window.print(),
   startBlank:()=>{S=blank();save();tab='trip';render()},
@@ -419,7 +473,7 @@ root.addEventListener('keydown',e=>{if(e.key==='Escape'){if(siOpen){siOpen=false
   if(e.key==='Enter'){const id=e.target.id;if(id==='newGolfer')A.addGolfer();if(id==='newDate')A.addDate();if(id==='newTeam')A.addTeam();if(id==='siEmail')A.sendLink()}});
 root.addEventListener('change',e=>{const t=e.target,c=t.dataset.c;if(!c||!canEdit()||!S)return;let v=t.value;
   if(t.type==='number'){v=v===''?'':parseFloat(v);if(v!==''&&!isFinite(v))v=''}
-  if(c==='trip'){S.trip[t.dataset.k]=t.dataset.k==='dues'?Math.max(0,num(v)):v}
+  if(c==='trip'){const k=t.dataset.k;S.trip[k]=(k==='dues'||k==='hioPot')?Math.min(1e6,Math.max(0,num(v))):v}
   else if(c==='score'){const r=t.dataset.r,g=t.dataset.g;S.scores[r]=S.scores[r]||{};if(v==='')delete S.scores[r][g];else S.scores[r][g]=Math.min(200,Math.max(18,Math.round(v)))}
   else if(c==='tgscore'){const gm=S.teamGames.find(x=>x.id===t.dataset.id);if(!gm)return;if(v==='')delete gm.scores[t.dataset.t];else gm.scores[t.dataset.t]=Math.min(9999,Math.max(-999,v))}
   else{const it=(S[c]||[]).find(x=>x.id===t.dataset.id);if(!it)return;const k=t.dataset.k;
@@ -427,6 +481,7 @@ root.addEventListener('change',e=>{const t=e.target,c=t.dataset.c;if(!c||!canEdi
     if(k==='par')v=Math.min(80,Math.max(27,Math.round(num(v)||72)));
     if(k==='value')v=Math.max(0,num(v));
     if(k==='email')v=String(v).trim();
+    if(k==='champYears')v=champYears({champYears:v}).join(', ');
     it[k]=v}
   save();setTimeout(render,0)});
 render();
