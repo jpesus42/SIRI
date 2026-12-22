@@ -133,12 +133,13 @@ function normalize(d){const b=blank();if(!d||typeof d!=='object')return null;
 /* ---------- state & sync ---------- */
 let saving=false,S=null,AV={},user=null,fb=null,tmr=null,updated=null,missing=false,loadErr='',status='';
 let rawEmails={},lastPub=null,lastPriv=null,OH={},myHash='',privOwners={},privLoaded=false,privUnsub=null;
-let tab='dash',openG=null,siOpen=false,siVal='',siMsg='',siOk=false;
+let tab='dash',openG=null,siOpen=false,siVal='',siPw='',siMsg='',siOk=false,vMsg='';
 const mode=(/^https?:/.test(location.protocol)&&!/^(localhost|127\.)/.test(location.hostname))||window.__forceCloud?'cloud':'demo';
 const myEmail=()=>user&&user.email?user.email.trim().toLowerCase():'';
 const canEdit=()=>mode==='demo'||(myEmail()===ADMIN_EMAIL.toLowerCase()&&!!(user&&user.emailVerified!==false));
 const ownersMap=()=>{const o={};(S?S.golfers:[]).forEach(g=>{if(g.email&&String(g.email).trim())o[g.id]=String(g.email).trim().toLowerCase()});return o};
-const myIds=()=>{if(!S||!user)return [];
+const verified=()=>!!(user&&user.emailVerified);
+const myIds=()=>{if(!S||!user||!verified())return [];
   if(mode==='demo'||canEdit()){const e=myEmail();return S.golfers.filter(g=>g.email&&String(g.email).trim().toLowerCase()===e).map(g=>g.id)}
   return myHash?S.golfers.filter(g=>OH[g.id]===myHash).map(g=>g.id):[]};
 const getAv=(gid,did)=>{if(mode==='cloud'&&AV[gid]&&AV[gid][did]!==undefined)return AV[gid][did]||'';return (S.avail[gid]||{})[did]||''};
@@ -171,6 +172,11 @@ function save(){
 const busy=()=>tmr!==null||saving;   // true while there are local edits not yet confirmed saved
 if(mode==='demo'){try{S=normalize(JSON.parse(localStorage.getItem(KEY)))}catch(e){S=null}if(!S)S=sample();save()}
 
+async function refreshVerified(manual){
+  if(!fb||!user||user.emailVerified)return;
+  try{await user.reload();user=fb.auth.currentUser;if(user&&user.emailVerified){await user.getIdToken(true);vMsg='';render()}else if(manual){vMsg='Not confirmed yet — open the email we sent and click the link, then tap the button again.';render()}}catch(e){}
+}
+window.addEventListener('focus',()=>refreshVerified(false));
 async function initCloud(){
   try{
     const base='https://www.gstatic.com/firebasejs/'+FBV+'/';
@@ -291,6 +297,7 @@ function vAvail(){
   let ban='';
   if(mode==='cloud'&&!canEdit()){
     if(!user)ban=`<div class="card banner"><b>Golfers:</b> sign in with the email the organizer has on file for you to mark your own dates. <button type="button" class="btn" data-act="openSI">Sign in</button></div>`;
+    else if(!verified())ban='';
     else if(!mine.length)ban=`<div class="card banner">Signed in as <b>${esc(user.email)}</b>, but that email isn't on the roster. Ask the organizer to add it to your golfer profile.</div>`;
     else ban=`<div class="card banner">✅ Click the boxes in <b>your highlighted row</b> to set Yes / Maybe / No. Changes save instantly.</div>`;
   }
@@ -309,7 +316,7 @@ function vGolfers(){
    <td>${cy.length?cy.map(y=>`<span class="champ">🏆 ${y}</span>`).join(''):'<span class="muted">—</span>'}</td>
    <td class="n ${s.bal>0?'neg':'pos'}">${money(s.bal)}</td><td class="n">${money(s.won)}</td><td><button type="button" class="btn sec" data-act="profile" data-id="${g.id}">Profile</button></td><td><button type="button" class="btn del edit-only" data-act="del" data-c="golfers" data-id="${g.id}" aria-label="Delete">✕</button></td></tr>`}).join('')}
   </table></div><div class="row edit-only"><input id="newGolfer" placeholder="New golfer name"><button type="button" class="btn" data-act="addGolfer">+ Add golfer</button></div>
-  <p class="muted edit-only">Add each golfer's sign-in email in their Profile (only you can see it). It must match the email they sign in with so they can mark their own availability.</p><div class="msg" id="gmsg" aria-live="polite"></div></div>`;
+  <p class="muted edit-only">Add each golfer's sign-in email in their Profile (only you can see it). It must match the email they sign in with (Google or email &amp; password) so they can mark their own availability.</p><div class="msg" id="gmsg" aria-live="polite"></div></div>`;
 }
 function vScores(){
   const lb=board(),ed=canEdit();
@@ -378,18 +385,31 @@ function vProfile(){
    <h3>Winnings</h3><table>${S.winnings.filter(w=>w.golferId===g.id).map(w=>`<tr><td>${esc(w.desc)}</td><td class="muted">${esc(rName(w.roundId))}</td><td class="n">${money(w.amount)}</td><td>${w.paid?'✅ Paid':'⏳ Unpaid'}</td></tr>`).join('')||'<tr><td class="muted">None</td></tr>'}</table>
   </div></div>`;
 }
+function verifyBanner(){
+  if(mode!=='cloud'||!user||verified())return '';
+  return `<div class="card banner noprint"><b>Confirm your email to finish setting up.</b> ${esc(vMsg||('We sent a link to '+(user.email||'your email')+'. Check junk/spam too.'))}
+   <div class="row"><button type="button" class="btn" data-act="checkVerify">I've confirmed it</button><button type="button" class="btn sec" data-act="resendVerify">Resend email</button></div></div>`;
+}
 function vSignIn(){
   return `<div class="modal si" data-act="closeSIBg"><div class="card" role="dialog" aria-label="Sign in">
    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Sign in</h2><button type="button" class="btn sec" data-act="closeSI">Close</button></div>
    <p class="muted">Use the same email the organizer has on file for you.</p>
    <button type="button" class="btn" style="width:100%" data-act="google">Continue with Google</button>
-   <div class="or">or use any email</div>
+   <div class="or">or use email &amp; password</div>
    <label>Email address<input id="siEmail" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(siVal)}"></label>
-   <button type="button" class="btn sec" style="width:100%;margin-top:8px" data-act="sendLink">✉️ Email me a sign-in link</button>
+   <label style="margin-top:8px">Password<input id="siPw" type="password" autocomplete="current-password" placeholder="At least 6 characters" value="${esc(siPw)}"></label>
+   <div class="row"><button type="button" class="btn" data-act="pwSignIn">Sign in</button><button type="button" class="btn sec" data-act="pwCreate">Create account</button></div>
    <div class="msg ${siOk?'ok':''}" aria-live="polite">${esc(siMsg)}</div>
-   <p class="muted" style="margin-bottom:0">No password needed — open the link on this same device. Check spam/junk if it doesn't arrive in a minute.</p>
+   <p class="muted" style="margin-bottom:0">First time? Enter your email, pick a password and tap <b>Create account</b>. You'll get one email to confirm your address (check junk/spam).
+   <br><button type="button" class="btn sec" style="margin-top:8px;padding:3px 10px;font-size:.85rem" data-act="pwReset">Forgot password?</button></p>
   </div></div>`;
 }
+const authErr=e=>{const c=(e&&e.code)||'';return ({
+  'auth/invalid-credential':'Email or password is incorrect.','auth/wrong-password':'Email or password is incorrect.','auth/user-not-found':'No account for that email yet — tap Create account.',
+  'auth/invalid-login-credentials':'Email or password is incorrect.','auth/email-already-in-use':'An account already exists for this email. Sign in instead (or use Forgot password). If it is a Gmail address, try Continue with Google.',
+  'auth/weak-password':'Password must be at least 6 characters.','auth/invalid-email':'Enter a valid email address.','auth/missing-password':'Enter a password.',
+  'auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.','auth/operation-not-allowed':'Email/password sign-in is not turned on in Firebase yet.',
+  'auth/quota-exceeded':'Daily email limit reached. Try again tomorrow.','auth/network-request-failed':'Network problem. Check your connection and try again.'})[c]||('Sign-in problem ('+(c||e.message)+').')};
 const TABS=[['dash','🏠 Dashboard',vDash],['trip','📍 Trip & Schedule',vTrip],['avail','🗓️ Availability',vAvail],['golfers','👥 Golfers',vGolfers],['scores','⛳ Scores & Teams',vScores],['money','💰 Dues & Winnings',vMoney],['data','⚙️ Share / Data',vData]];
 const sig=el=>el&&el.dataset?[el.dataset.c,el.dataset.id,el.dataset.k,el.dataset.r,el.dataset.g,el.dataset.t,el.id].join('|'):'';
 function render(){
@@ -399,7 +419,7 @@ function render(){
   const t=S?S.trip:{name:'Golf Trip HQ',destination:''};
   let acct='';
   if(mode==='demo')acct=`<span class="badge">Demo mode · local only</span>`;
-  else if(fb){acct=user?`<span class="badge">${ed?'✏️ Editor':(myIds().length?'🗓️ Can set own dates':'👀 View only')} · ${esc(user.email||'')}</span> <button type="button" class="btn sec hb" data-act="signOut">Sign out</button>`
+  else if(fb){acct=user?`<span class="badge">${ed?'✏️ Editor':(!verified()?'⚠️ Email not confirmed':(myIds().length?'🗓️ Can set own dates':'👀 View only'))} · ${esc(user.email||'')}</span> <button type="button" class="btn sec hb" data-act="signOut">Sign out</button>`
      :`<span class="badge">👀 View only</span> <button type="button" class="btn sec hb" data-act="openSI">Sign in</button>`}
   const head=`<header><div class="hd"><div><h1>⛳ ${esc(t.name)}</h1><p>${esc(t.destination)}${t.start?' · '+fmtDate(t.start)+' – '+fmtDate(t.end):''}</p></div>
     <div class="acct noprint">${acct}<div class="muted2" id="status"></div></div></div></header>`;
@@ -414,7 +434,7 @@ function render(){
     root.innerHTML=head+`<main>${body}</main>${siOpen?vSignIn():''}`;
   }else{
     root.innerHTML=head+`<nav>${TABS.filter(x=>x[0]!=='data'||ed).map(x=>`<button type="button" class="${tab===x[0]?'on':''}" data-act="tab" data-id="${x[0]}">${x[1]}</button>`).join('')}</nav>
-    <main>${TABS.find(x=>x[0]===tab)[2]()}</main>${openG?vProfile():''}${siOpen?vSignIn():''}`;
+    <main>${verifyBanner()}${TABS.find(x=>x[0]===tab)[2]()}</main>${openG?vProfile():''}${siOpen?vSignIn():''}`;
     if(!ed){root.querySelectorAll('main input,main textarea,main select,#prof input,#prof textarea,#prof select,.cell').forEach(e=>e.disabled=true);root.querySelectorAll('.edit-only').forEach(e=>e.remove());const mi=myIds();root.querySelectorAll('.cell').forEach(c=>{if(mi.includes(c.dataset.g))c.disabled=false})}
   }
   Object.entries(keep).forEach(([k,v])=>{const e=root.querySelector('#'+k);if(e&&v)e.value=v});
@@ -433,12 +453,25 @@ const A={
   openSI:()=>{siOpen=true;siMsg='';siOk=false;render();const e=root.querySelector('#siEmail');if(e)e.focus()},
   closeSI:()=>{siOpen=false;render()},closeSIBg:(id,b,e)=>{if(e.target===b){siOpen=false;render()}},
   google:()=>{if(!fb)return;fb.au.signInWithPopup(fb.auth,new fb.au.GoogleAuthProvider()).catch(e=>{if(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request')return;siMsg='Google sign-in failed ('+(e.code||e.message)+'). Try the email link instead.';siOk=false;render()})},
-  sendLink:async()=>{if(!fb)return;const em=(root.querySelector('#siEmail').value||'').trim();siVal=em;
+  pwSignIn:async()=>{if(!fb)return;const em=(root.querySelector('#siEmail').value||'').trim(),pw=root.querySelector('#siPw').value||'';siVal=em;siPw=pw;
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){siMsg='Enter a valid email address.';siOk=false;render();return}
-    siMsg='Sending…';siOk=true;render();
-    try{await fb.au.sendSignInLinkToEmail(fb.auth,em,{url:location.origin+location.pathname,handleCodeInApp:true});localStorage.setItem('gtSignInEmail',em);siMsg='✓ Link sent to '+em+'. Open it on this device to finish signing in.';siOk=true}
-    catch(e){siMsg='Could not send link ('+(e.code||e.message)+').';siOk=false}
-    render()},
+    if(!pw){siMsg='Enter your password.';siOk=false;render();return}
+    siMsg='Signing in…';siOk=true;render();
+    try{await fb.au.signInWithEmailAndPassword(fb.auth,em,pw);siPw='';siMsg=''}catch(e){siMsg=authErr(e);siOk=false;render()}},
+  pwCreate:async()=>{if(!fb)return;const em=(root.querySelector('#siEmail').value||'').trim(),pw=root.querySelector('#siPw').value||'';siVal=em;siPw=pw;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){siMsg='Enter a valid email address.';siOk=false;render();return}
+    if(pw.length<6){siMsg='Password must be at least 6 characters.';siOk=false;render();return}
+    siMsg='Creating account…';siOk=true;render();
+    try{const c=await fb.au.createUserWithEmailAndPassword(fb.auth,em,pw);siPw='';
+      try{await fb.au.sendEmailVerification(c.user,{url:location.origin+location.pathname});vMsg='We sent a confirmation email to '+em+'. Open it, click the link, then come back here.'}
+      catch(e){vMsg='Account created, but the confirmation email could not be sent ('+authErr(e)+'). Use Resend below.'}
+      render()}catch(e){siMsg=authErr(e);siOk=false;render()}},
+  pwReset:async()=>{if(!fb)return;const el=root.querySelector('#siEmail'),em=((el&&el.value)||'').trim();siVal=em;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){siMsg='Type your email above first, then tap Forgot password.';siOk=false;render();return}
+    try{await fb.au.sendPasswordResetEmail(fb.auth,em,{url:location.origin+location.pathname});siMsg='✓ If an account exists for '+em+', a reset email is on its way (check junk/spam).';siOk=true}
+    catch(e){siMsg=authErr(e);siOk=false}render()},
+  resendVerify:async()=>{if(!fb||!user)return;try{await fb.au.sendEmailVerification(user,{url:location.origin+location.pathname});vMsg='✓ Sent again to '+user.email+'. Check junk/spam too.'}catch(e){vMsg=authErr(e)}render()},
+  checkVerify:()=>refreshVerified(true),
   signOut:()=>{status='';if(fb)fb.au.signOut(fb.auth)},
   togglePaid:id=>{const w=S.winnings.find(x=>x.id===id);if(!w)return;w.paid=!w.paid;save();render()},
   del:(id,b)=>{const c=b.dataset.c;const it=S[c].find(x=>x.id===id);
@@ -471,11 +504,11 @@ const A={
   fresh:()=>{if(confirm('Clear everything and start a blank trip?')){S=blank();save();tab='trip';render()}},
   sampleData:()=>{if(confirm('Replace current data with sample data?')){S=sample();save();render()}}
 };
-const VIEW=new Set(['tab','profile','close','closeBg','print','openSI','closeSI','closeSIBg','google','sendLink','signOut']);
+const VIEW=new Set(['tab','profile','close','closeBg','print','openSI','closeSI','closeSIBg','google','pwSignIn','pwCreate','pwReset','resendVerify','checkVerify','signOut']);
 root.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;if(!VIEW.has(act)&&!canEdit()&&!(act==='cycle'&&myIds().includes(b.dataset.g)))return;const f=A[act];if(f)f(b.dataset.id,b,e)});
-root.addEventListener('input',e=>{if(e.target.id==='siEmail')siVal=e.target.value});
+root.addEventListener('input',e=>{if(e.target.id==='siEmail')siVal=e.target.value;if(e.target.id==='siPw')siPw=e.target.value});
 root.addEventListener('keydown',e=>{if(e.key==='Escape'){if(siOpen){siOpen=false;render()}else if(openG){openG=null;render()}}
-  if(e.key==='Enter'){const id=e.target.id;if(id==='newGolfer')A.addGolfer();if(id==='newDate')A.addDate();if(id==='newTeam')A.addTeam();if(id==='siEmail')A.sendLink()}});
+  if(e.key==='Enter'){const id=e.target.id;if(id==='newGolfer')A.addGolfer();if(id==='newDate')A.addDate();if(id==='newTeam')A.addTeam();if(id==='siEmail'||id==='siPw')A.pwSignIn()}});
 root.addEventListener('change',e=>{const t=e.target,c=t.dataset.c;if(!c||!canEdit()||!S)return;let v=t.value;
   if(t.type==='number'){v=v===''?'':parseFloat(v);if(v!==''&&!isFinite(v))v=''}
   if(c==='trip'){const k=t.dataset.k;S.trip[k]=(k==='dues'||k==='hioPot')?Math.min(1e6,Math.max(0,num(v))):v}
