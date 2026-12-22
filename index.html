@@ -131,7 +131,7 @@ function normalize(d){const b=blank();if(!d||typeof d!=='object')return null;
   return o}
 
 /* ---------- state & sync ---------- */
-let S=null,AV={},user=null,fb=null,tmr=null,updated=null,missing=false,loadErr='',status='';
+let saving=false,S=null,AV={},user=null,fb=null,tmr=null,updated=null,missing=false,loadErr='',status='';
 let rawEmails={},lastPub=null,lastPriv=null,OH={},myHash='',privOwners={},privLoaded=false,privUnsub=null;
 let tab='dash',openG=null,siOpen=false,siVal='',siMsg='',siOk=false;
 const mode=(/^https?:/.test(location.protocol)&&!/^(localhost|127\.)/.test(location.hostname))||window.__forceCloud?'cloud':'demo';
@@ -151,19 +151,24 @@ function save(){
   if(mode==='demo'){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   if(!canEdit()||!fb||!privLoaded)return;
   clearTimeout(tmr);
-  tmr=setTimeout(async()=>{
-    if(!canEdit()||!privLoaded||!user){tmr=null;return}   // signed out before the save fired
+  const run=async()=>{
+    tmr=null;
+    if(saving){tmr=setTimeout(run,300);return}            // a save is still in flight: queue this one behind it
+    if(!canEdit()||!privLoaded||!user)return;             // signed out before the save fired
+    saving=true;
     try{
       const data=JSON.parse(JSON.stringify(S));data.golfers.forEach(g=>{delete g.email;delete g.phone});
       const owners=ownersMap(),hashes={};for(const [gid,em] of Object.entries(owners))hashes[gid]=await sha(em);
       const pubSig=stable(data)+'|'+stable(hashes),privSig=stable(owners);
-      if(privSig!==lastPriv){setStatus('Saving…');await fb.setDoc(fb.privRef,{owners});lastPriv=privSig}
+      if(privSig!==lastPriv){setStatus('Saving…');await fb.setDoc(fb.privRef,{owners});lastPriv=privSig;privOwners=Object.assign({},owners)}
       if(pubSig!==lastPub){setStatus('Saving…');await fb.setDoc(fb.ref,{data,ownerHashes:hashes,updated:fb.serverTimestamp(),by:user.email});lastPub=pubSig;OH=hashes;updated=new Date()}
       setStatus('');
     }catch(e){setStatus('⚠ Save failed ('+(e.code||e.message)+')')}
-    tmr=null;
-  },600);
+    saving=false;
+  };
+  tmr=setTimeout(run,600);
 }
+const busy=()=>tmr!==null||saving;   // true while there are local edits not yet confirmed saved
 if(mode==='demo'){try{S=normalize(JSON.parse(localStorage.getItem(KEY)))}catch(e){S=null}if(!S)S=sample();save()}
 
 async function initCloud(){
@@ -183,7 +188,7 @@ async function initCloud(){
       myHash=u&&u.email?await sha(myEmail()):'';
       if(canEdit()){
         if(!privUnsub)privUnsub=f.onSnapshot(fb.privRef,s=>{
-          if(tmr)return;
+          if(busy())return;
           privOwners=s.exists()?(s.data().owners||{}):{};lastPriv=s.exists()?stable(privOwners):null;privLoaded=true;
           if(S){const before=stable(S);mergeEmails(S);if(stable(S)!==before)render()}
           save(); // migrates/refreshes owner list only if needed
@@ -196,7 +201,7 @@ async function initCloud(){
       render();
     });
     f.onSnapshot(fb.ref,snap=>{
-      if(tmr)return;
+      if(busy())return;
       if(snap.exists()){
         const d=snap.data(),n=normalize(JSON.parse(JSON.stringify(d.data||{})));
         lastPub=stable(d.data||{})+'|'+stable(d.ownerHashes||{});OH=d.ownerHashes||{};
@@ -298,13 +303,13 @@ function vAvail(){
 }
 function vGolfers(){
   const ed=canEdit();
-  return `<div class="card"><h2>Golfers (${S.golfers.length})</h2><div class="scroll"><table><tr><th>Name</th><th>Team</th>${ed?'<th>Email (sign-in)</th>':''}<th class="n">Hcp</th><th>Champion</th><th class="n">Dues bal.</th><th class="n">Winnings</th><th></th><th></th></tr>
+  return `<div class="card"><h2>Golfers (${S.golfers.length})</h2><div class="scroll"><table><tr><th>Name</th><th>Team</th><th class="n">Hcp</th><th>Champion</th><th class="n">Dues bal.</th><th class="n">Winnings</th><th></th><th></th></tr>
   ${S.golfers.map(g=>{const s=stats(g),cy=champYears(g);return `<tr><td style="min-width:140px">${inp('golfers',g.id,'name',g.name)}</td><td style="min-width:130px">${ed?`<select data-c="golfers" data-id="${g.id}" data-k="teamId" aria-label="Team">${teamOpts(g.teamId)}</select>`:(chip(g.teamId)||'—')}</td>
-   ${ed?`<td style="min-width:180px">${inp('golfers',g.id,'email',g.email,'email')}</td>`:''}<td style="width:80px">${inp('golfers',g.id,'handicap',g.handicap,'number','step="0.1" min="-10" max="54"')}</td>
+   <td style="width:80px">${inp('golfers',g.id,'handicap',g.handicap,'number','step="0.1" min="-10" max="54"')}</td>
    <td>${cy.length?cy.map(y=>`<span class="champ">🏆 ${y}</span>`).join(''):'<span class="muted">—</span>'}</td>
    <td class="n ${s.bal>0?'neg':'pos'}">${money(s.bal)}</td><td class="n">${money(s.won)}</td><td><button type="button" class="btn sec" data-act="profile" data-id="${g.id}">Profile</button></td><td><button type="button" class="btn del edit-only" data-act="del" data-c="golfers" data-id="${g.id}" aria-label="Delete">✕</button></td></tr>`}).join('')}
   </table></div><div class="row edit-only"><input id="newGolfer" placeholder="New golfer name"><button type="button" class="btn" data-act="addGolfer">+ Add golfer</button></div>
-  <p class="muted edit-only">Emails are only visible to you. A golfer's email must match the one they sign in with (Google or emailed link) so they can mark their own availability.</p><div class="msg" id="gmsg" aria-live="polite"></div></div>`;
+  <p class="muted edit-only">Add each golfer's sign-in email in their Profile (only you can see it). It must match the email they sign in with so they can mark their own availability.</p><div class="msg" id="gmsg" aria-live="polite"></div></div>`;
 }
 function vScores(){
   const lb=board(),ed=canEdit();
